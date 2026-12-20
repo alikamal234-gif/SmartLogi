@@ -8,8 +8,8 @@ class DestinataireRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def find_by_id(self, destinataire_id: int):
-        return self.db.get(Destinataire, destinataire_id)
+    def find_by_id(self, destinataire_id: int, lock: bool = False):
+        return self.db.get(Destinataire, destinataire_id, with_for_update=lock)
 
     def find_all(self, offset: int = 0, limit: int = 10):
         query = self.db.query(Destinataire)

@@ -31,10 +31,8 @@ class LivreurMapper:
         schema: LivreurUpdate
     ) -> Livreur:
 
-        livreur.nom = schema.nom
-        livreur.prenom = schema.prenom
-        livreur.telephone = schema.telephone
-        livreur.vehicule = schema.vehicule
-        livreur.id_zone = schema.id_zone
+        # Ne touche qu'aux champs envoyés dans le PATCH.
+        for field, value in schema.model_dump(exclude_unset=True).items():
+            setattr(livreur, field, value)
 
         return livreur

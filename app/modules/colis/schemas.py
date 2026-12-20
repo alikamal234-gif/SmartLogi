@@ -1,11 +1,14 @@
-from pydantic import BaseModel, Field, ConfigDict
-from decimal import Decimal
 from datetime import datetime
+from decimal import Decimal
 
+from pydantic import BaseModel, Field, ConfigDict, field_serializer
+
+from app.core.schemas import PartialUpdate
 from app.modules.colis.enums import Statut, Priorite
+from app.modules.historique.schemas import HistoriqueResponse
 
 
-class ColisBase(BaseModel):
+class ColisBase(BaseModel, extra="forbid"):
 
     description: str = Field(min_length=1, max_length=500)
 
@@ -26,20 +29,24 @@ class ColisBase(BaseModel):
 
 class ColisCreate(ColisBase):
 
-    id_client_expediteur: int = Field(gt=0)
     priorite: Priorite = Priorite.NORMALE
 
 
-class ColisUpdate(ColisBase):
-    pass
+class ColisUpdate(PartialUpdate):
+
+    description: str | None = Field(default=None, min_length=1, max_length=500)
+    poids: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    ville_destination: str | None = Field(default=None, min_length=1, max_length=100)
+    id_destinataire: int | None = Field(default=None, gt=0)
+    id_zone: int | None = Field(default=None, gt=0)
 
 
-class ColisAffectation(BaseModel):
+class ColisAffectation(BaseModel, extra="forbid"):
 
     id_livreur: int = Field(gt=0)
 
 
-class ColisStatutUpdate(BaseModel):
+class ColisStatutUpdate(BaseModel, extra="forbid"):
 
     statut: Statut
     commentaire: str | None = Field(
@@ -48,7 +55,7 @@ class ColisStatutUpdate(BaseModel):
     )
 
 
-class ColisPrioriteUpdate(BaseModel):
+class ColisPrioriteUpdate(BaseModel, extra="forbid"):
 
     priorite: Priorite
 
@@ -65,3 +72,15 @@ class ColisResponse(ColisBase):
     id_livreur: int | None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_serializer("poids")
+    def format_poids(self, poids: Decimal) -> str:
+        """Affiche toujours le poids en kg avec deux décimales."""
+        return f"{poids:.2f}"
+
+
+class SuiviResponse(BaseModel):
+
+    numero_suivi: str
+    statut: Statut
+    historique: list[HistoriqueResponse]

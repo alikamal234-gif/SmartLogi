@@ -10,7 +10,7 @@ from app.modules.livreurs.schemas import (
 class LivreurService(ABC):
 
     @abstractmethod
-    def find_by_id(self, livreur_id: int) -> LivreurResponse:
+    def find_by_id(self, livreur_id: int, lock: bool = False) -> LivreurResponse:
         pass
 
     @abstractmethod

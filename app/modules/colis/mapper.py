@@ -12,6 +12,7 @@ class ColisMapper:
     @staticmethod
     def to_model(
         schema: ColisCreate,
+        client_id: int,
         numero_suivi: str
     ) -> Colis:
 
@@ -21,7 +22,7 @@ class ColisMapper:
             poids=schema.poids,
             priorite=schema.priorite,
             ville_destination=schema.ville_destination,
-            id_client_expediteur=schema.id_client_expediteur,
+            id_client_expediteur=client_id,
             id_destinataire=schema.id_destinataire,
             id_zone=schema.id_zone
         )
@@ -37,10 +38,8 @@ class ColisMapper:
         schema: ColisUpdate
     ) -> Colis:
 
-        colis.description = schema.description
-        colis.poids = schema.poids
-        colis.ville_destination = schema.ville_destination
-        colis.id_destinataire = schema.id_destinataire
-        colis.id_zone = schema.id_zone
+        # Ne touche qu'aux champs envoyés dans le PATCH.
+        for field, value in schema.model_dump(exclude_unset=True).items():
+            setattr(colis, field, value)
 
         return colis

@@ -31,10 +31,8 @@ class ClientExpediteurMapper:
         schema: ClientExpediteurUpdate
     ) -> ClientExpediteur:
 
-        client.nom = schema.nom
-        client.prenom = schema.prenom
-        client.email = schema.email
-        client.telephone = schema.telephone
-        client.adresse = schema.adresse
+        # Ne touche qu'aux champs envoyés dans le PATCH.
+        for field, value in schema.model_dump(exclude_unset=True).items():
+            setattr(client, field, value)
 
         return client

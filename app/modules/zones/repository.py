@@ -8,8 +8,8 @@ class ZoneRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def find_by_id(self, zone_id: int):
-        return self.db.get(Zone, zone_id)
+    def find_by_id(self, zone_id: int, lock: bool = False):
+        return self.db.get(Zone, zone_id, with_for_update=lock)
 
     def find_by_code_postal(self, code_postal: str):
         return self.db.query(Zone).filter(

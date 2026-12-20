@@ -24,7 +24,8 @@ class ZoneMapper:
     @staticmethod
     def update_model(zone: Zone, schema: ZoneUpdate) -> Zone:
 
-        zone.nom = schema.nom
-        zone.code_postal = schema.code_postal
+        # Ne touche qu'aux champs envoyés dans le PATCH.
+        for field, value in schema.model_dump(exclude_unset=True).items():
+            setattr(zone, field, value)
 
         return zone

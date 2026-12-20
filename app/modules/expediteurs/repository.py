@@ -9,8 +9,8 @@ class ClientExpediteurRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def find_by_id(self, client_id: int):
-        return self.db.get(ClientExpediteur, client_id)
+    def find_by_id(self, client_id: int, lock: bool = False):
+        return self.db.get(ClientExpediteur, client_id, with_for_update=lock)
 
     def find_by_email(self, email: str):
         return self.db.query(ClientExpediteur).filter(

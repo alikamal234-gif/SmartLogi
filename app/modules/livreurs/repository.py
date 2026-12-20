@@ -9,8 +9,8 @@ class LivreurRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def find_by_id(self, livreur_id: int):
-        return self.db.get(Livreur, livreur_id)
+    def find_by_id(self, livreur_id: int, lock: bool = False):
+        return self.db.get(Livreur, livreur_id, with_for_update=lock)
 
     def find_all(
         self,

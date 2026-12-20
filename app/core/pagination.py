@@ -1,4 +1,20 @@
+from typing import Generic, TypeVar
+
 from fastapi import Query
+from pydantic import BaseModel
+
+
+T = TypeVar("T")
+
+
+class Page(BaseModel, Generic[T]):
+    """Format commun des listes paginées dans Swagger."""
+
+    items: list[T]
+    total: int
+    page: int
+    size: int
+    total_pages: int
 
 
 class PaginationParams:

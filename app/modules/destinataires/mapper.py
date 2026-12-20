@@ -31,10 +31,8 @@ class DestinataireMapper:
         schema: DestinataireUpdate
     ) -> Destinataire:
 
-        destinataire.nom = schema.nom
-        destinataire.prenom = schema.prenom
-        destinataire.email = schema.email
-        destinataire.telephone = schema.telephone
-        destinataire.adresse = schema.adresse
+        # Ne touche qu'aux champs envoyés dans le PATCH.
+        for field, value in schema.model_dump(exclude_unset=True).items():
+            setattr(destinataire, field, value)
 
         return destinataire

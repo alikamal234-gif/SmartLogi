@@ -14,7 +14,7 @@ SmartLogi utilise actuellement Excel et des documents papier pour gérer ses op�
 
 Le projet vise à remplacer ce fonctionnement par une solution backend structurée, permettant de gérer les demandes de livraison, d'affecter les colis aux livreurs, de contrôler leur cycle de vie et de garantir la traçabilité des opérations.
 
-> Statut : projet en cours de développement. Les fonctionnalités, routes et commandes ci-dessous décrivent le périmètre et la configuration cibles ; elles seront validées au fur et à mesure de l'implémentation.
+> Une fois le serveur démarré, ouvrez [Swagger UI](http://127.0.0.1:8000/docs) pour tester les routes. Consultez les [étapes d'installation](#installation-et-lancement) pour préparer la base.
 
 ## Objectifs
 
@@ -34,7 +34,7 @@ Le projet vise à remplacer ce fonctionnement par une solution backend structur�
 | Livreur | Consulter ses colis assignés ; faire avancer leur statut ; ajouter un commentaire ; déposer une preuve de livraison. |
 | Destinataire | Consulter le statut et l'historique d'un colis à partir de son numéro de suivi. |
 
-### Fonctionnalités prévues
+### Fonctionnalités
 
 - **Gestion des référentiels :** CRUD des zones, livreurs, clients expéditeurs et destinataires, avec contraintes d'intégrité.
 - **Gestion des colis :** création, numéro de suivi automatique et unique, modification contrôlée, suppression et gestion des priorités.
@@ -88,10 +88,11 @@ stateDiagram-v2
 | PostgreSQL | Base de données relationnelle |
 | SQLAlchemy 2.x | ORM, sessions et transactions |
 | Alembic | Migrations de la base de données |
-| Pydantic / Pydantic Settings | Validation et configuration |
+| Pydantic / python-dotenv | Validation et chargement de la configuration |
+| Pillow / pypdf | Vérification du contenu des preuves de livraison |
 | Psycopg | Pilote PostgreSQL |
 | Uvicorn | Serveur ASGI |
-| Pytest / HTTPX | Tests unitaires et d'intégration |
+| Pytest / TestClient | Tests unitaires et d'intégration |
 | Swagger UI | Documentation interactive des endpoints |
 | Git / GitHub / Jira | Versionnement et gestion du projet |
 
@@ -111,9 +112,9 @@ flowchart TD
 
 Les modules communiquent via leurs services. Les sessions, repositories et services sont construits par requête. Les repositories ne réalisent pas de commit indépendant lorsqu'une opération métier doit être atomique.
 
-### Structure cible du projet
+### Structure du projet
 
-La structure suivante correspond au squelette proposé pour le backend. Les fichiers Python sont à implémenter progressivement ; les fichiers Alembic sont générés par `alembic init alembic`.
+Les six modules utilisent la même structure. Les fichiers de migration sont regroupés dans `alembic/`.
 
 ```text
 SmartLogi/
@@ -127,6 +128,7 @@ SmartLogi/
 │   │   ├── exceptions.py
 │   │   ├── exception_handlers.py
 │   │   ├── logger.py
+│   │   ├── schemas.py
 │   │   └── pagination.py
 │   └── modules/
 │       ├── __init__.py
@@ -158,7 +160,7 @@ SmartLogi/
 └── README.md
 ```
 
-Chaque module métier possède les mêmes fichiers (exemple : `zones/`). Le module `colis/` contient également `enums.py`.
+Le module `zones/` illustre la structure commune. Les fichiers `references.py` de `colis/` et `livreurs/` permettent de vérifier les liens entre les ressources sans créer de dépendance circulaire. Le module `colis/` contient aussi `enums.py` et `proof.py`.
 
 ```text
 zones/
@@ -189,7 +191,8 @@ Le core contient les mécanismes techniques transversaux. Il ne contient pas les
 | Fichier | Rôle | Exemple dans SmartLogi |
 |---|---|---|
 | `__init__.py` | Identifie le package `core`. | Peut rester vide. |
-| `config.py` | Centralise la configuration avec Pydantic Settings et lit les variables d'environnement. | `DATABASE_URL`, `APP_NAME`, chemin de stockage et taille maximale des preuves, selon la configuration retenue. |
+| `config.py` | Charge les variables du fichier `.env` avec python-dotenv. | `DATABASE_URL`, `APP_NAME`, `UPLOAD_DIR` et limite de 5 Mo par preuve. |
+| `schemas.py` | Définit la réponse d'erreur et la validation partagée des modifications partielles. | Un PATCH vide ou contenant une valeur nulle est refusé. |
 | `database.py` | Configure le moteur SQLAlchemy, `Base`, la fabrique de sessions et `get_db()`. | Une session PostgreSQL partagée par requête, fermée à la fin de celle-ci. Les transactions métier sont coordonnées dans les services. |
 | `exceptions.py` | Définit la classe de base `SDMSException` et les informations communes aux erreurs métier. | Code d'erreur, message et statut HTTP associés à une exception. |
 | `exception_handlers.py` | Enregistre les handlers globaux qui convertissent les exceptions en réponses HTTP homogènes. | Une exception de conflit retourne 409 ; une erreur technique est journalisée et retourne 500 sans détails internes. |
@@ -228,7 +231,7 @@ Le core contient les mécanismes techniques transversaux. Il ne contient pas les
 
 #### Fichier supplémentaire — `app/modules/colis/enums.py`
 
-Ce fichier proposé centralise les valeurs autorisées et évite de répéter des chaînes de caractères dans le code :
+Ce fichier centralise les valeurs autorisées.
 
 - `Statut` : `CREE`, `COLLECTE`, `EN_STOCK`, `EN_TRANSIT`, `LIVRE`.
 - `Priorite` : `BASSE`, `NORMALE`, `HAUTE`.
@@ -254,11 +257,9 @@ Les modifications des modèles doivent être accompagnées de migrations vérifi
 |---|---|
 | `tests/` | Regroupe la suite de tests automatisés. |
 | `tests/__init__.py` | Identifie le package de tests ; peut rester vide. |
-| `tests/conftest.py` | Contient les fixtures Pytest partagées : session PostgreSQL de test, données initiales, client HTTP et substitutions de dépendances. |
-| `tests/unit/` | Tests isolés des règles métier des services, avec repositories simulés si nécessaire. Exemple futur : `test_colis_service.py` pour contrôler les transitions. |
-| `tests/integration/` | Tests des endpoints, de la persistance PostgreSQL, des migrations et des transactions. Exemple futur : `test_transactions.py` pour vérifier le rollback si l'historique échoue. |
-
-Les fichiers de tests individuels seront ajoutés pendant le développement. La base de test doit être distincte de la base utilisée par l'application.
+| `tests/conftest.py` | Prépare le client HTTP, une base isolée, des données de livraison et un dossier temporaire pour les preuves. |
+| `tests/unit/` | Vérifie le contenu des photos et la cohérence de leur format. |
+| `tests/integration/` | Teste les routes, les transitions, les preuves, les filtres et le rollback lors d'une panne simulée. |
 
 ### 6. Stockage des preuves — `uploads/`
 
@@ -267,7 +268,7 @@ Les fichiers de tests individuels seront ajoutés pendant le développement. La 
 | `uploads/` | Stockage local des fichiers reçus par l'API ; aucun frontend n'est nécessaire. |
 | `uploads/preuves/` | Contient les preuves JPEG, PNG ou PDF associées aux colis. Le service valide le livreur, le statut, le format et la taille (5 Mo maximum). |
 
-PostgreSQL conserve le chemin de la preuve dans `chemin_preuve_livraison`, et non le fichier lui-même. Un nouveau dépôt remplace l'ancien ; le service doit gérer proprement les fichiers en cas d'échec. Le stockage local est un choix d'implémentation proposé. Les preuves réelles ne doivent pas être versionnées dans Git.
+PostgreSQL conserve le chemin de la preuve dans `chemin_preuve_livraison`. Le service supprime l'ancien fichier après la validation de la transaction. Si celle-ci échoue, il retire le nouveau fichier et conserve le précédent. Le dossier `uploads/preuves/` est ignoré par Git.
 
 ### 7. Fichiers à la racine
 
@@ -304,29 +305,27 @@ sequenceDiagram
     Note over R: Validation Pydantic du corps
     R->>D: Résolution Depends()
     D-->>R: ZoneService et session
-    R->>S: create_zone(schema)
-    S->>P: get_by_code_postal(code)
-    P->>DB: SELECT
-    DB-->>P: Résultat
-    P-->>S: Zone ou absence
+    R->>S: create(schema)
+    S->>M: to_model(schema)
+    M-->>S: Zone
+    S->>P: save(zone)
+    P->>DB: INSERT / flush
     alt Code postal disponible
-        S->>M: Schema vers Model
-        M-->>S: Zone
-        S->>P: create(zone)
-        P->>DB: INSERT / flush
-        S->>DB: Commit de la transaction via la session
-        S->>M: Model vers Schema
+        S->>M: to_response(zone)
         M-->>S: ZoneResponse
+        S->>DB: COMMIT
         S-->>R: ZoneResponse
         R-->>C: HTTP 201
     else Code postal déjà utilisé
+        DB-->>S: IntegrityError
+        S->>DB: ROLLBACK
         S-->>R: Exception métier
         Note over R: Handler global
         R-->>C: HTTP 409
     end
 ```
 
-Ce scénario illustre la répartition des responsabilités. Les méthodes et noms de classes sont des propositions de conception, à adapter au code réel. Une contrainte UNIQUE en base reste indispensable pour garantir l'unicité même en cas de requêtes concurrentes ; une violation doit être traduite en erreur métier après rollback.
+La contrainte UNIQUE en base protège le code postal même en cas de requêtes simultanées.
 
 ## Modèle de données
 
@@ -349,13 +348,11 @@ erDiagram
 | `Colis` | Demande de livraison, statut, priorité, suivi et preuve éventuelle. |
 | `HistoriqueLivraison` | Événements de traçabilité associés au colis. |
 
-## API REST — Routes proposées
-
-Les routes ci-dessous sont une proposition de conception, à synchroniser avec Swagger lors du développement.
+## API REST
 
 ### Référentiels
 
-Les cinq opérations CRUD sont prévues pour `/zones`, `/livreurs`, `/clients` et `/destinataires`.
+Les cinq opérations suivantes sont disponibles pour `/zones`, `/livreurs`, `/clients` et `/destinataires`. Un `PATCH` ne contient que les champs à modifier.
 
 | Méthode | Route (exemple) | Description |
 |---|---|---|
@@ -383,10 +380,35 @@ Les cinq opérations CRUD sont prévues pour `/zones`, `/livreurs`, `/clients` e
 | GET | `/colis/{id}/historique` | Consulter l'historique complet |
 | GET | `/tracking/{numero_suivi}` | Suivre un colis |
 
-### Exemple de filtrage
+### Exemple de livraison dans Swagger
+
+1. Créez une zone, un client, un destinataire et un livreur de cette zone. Pour cet exemple, chacun a l'identifiant `1`.
+2. Envoyez ce corps à `POST /clients/1/colis`. L'identifiant du client vient de l'URL.
+
+```json
+{
+  "description": "Livres",
+  "poids": "2.30",
+  "priorite": "HAUTE",
+  "ville_destination": "Tanger",
+  "id_destinataire": 1,
+  "id_zone": 1
+}
+```
+
+3. Conservez le numéro de suivi et l'identifiant du colis. Si ce dernier vaut `1`, envoyez `{"id_livreur": 1}` à `PUT /colis/1/affectation`.
+4. Appelez `PATCH /livreurs/1/colis/1/statut` avec `{"statut": "COLLECTE", "commentaire": "Pris en charge"}`, puis avec `{"statut": "EN_STOCK"}` et enfin `{"statut": "EN_TRANSIT"}`.
+5. Choisissez un JPEG, un PNG ou un PDF de 5 Mo maximum dans le champ `file` de `PUT /livreurs/1/colis/1/preuve`. Envoyez ensuite `{"statut": "LIVRE"}` sur la route du statut.
+6. Retrouvez le statut et les événements avec `GET /tracking/{numero_suivi}`.
+
+### Exemples de filtrage
 
 ```http
 GET /colis?statut=EN_TRANSIT&ville=Tanger&page=1&size=10&sort_by=date_creation&order=desc
+GET /colis?id_zone=1&id_livreur=1&priorite=HAUTE
+GET /clients/1/colis?en_cours=false
+GET /livreurs/1/colis?ville=Tanger&priorite=HAUTE
+GET /clients?keyword=Alami
 ```
 
 ### Gestion des exceptions
@@ -400,11 +422,11 @@ GET /colis?statut=EN_TRANSIT&ville=Tanger&page=1&size=10&sort_by=date_creation&o
 | `422` | Données ou fichier invalides, livreur hors zone, preuve manquante |
 | `500` | Erreur technique interne, journalisée sans exposer les détails |
 
-## Installation et lancement (configuration cible)
+## Installation et lancement
 
 ### Prérequis
 
-- Python 3.11 ou supérieur (version proposée).
+- Python 3.11 ou supérieur.
 - PostgreSQL installé et démarré.
 - Git.
 
@@ -426,10 +448,10 @@ source venv/bin/activate
 .\venv\Scripts\Activate.ps1
 ```
 
-Installer les dépendances lorsque `requirements.txt` est disponible :
+Installer les dépendances dans l'environnement actif.
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 Créer la base de données dans PostgreSQL :
@@ -442,17 +464,17 @@ Créer un fichier `.env` à partir de `.env.example` et renseigner la configurat
 
 ```dotenv
 APP_NAME=SmartLogi
-APP_ENV=development
+UPLOAD_DIR=uploads/preuves
 DATABASE_URL=postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/smartlogi_db
 ```
 
 Ne jamais versionner le fichier `.env` contenant les identifiants réels.
 
-Lorsque la configuration Alembic et les migrations sont en place :
+Appliquer les migrations puis démarrer l'API depuis la racine du projet.
 
 ```bash
-alembic upgrade head
-uvicorn app.main:app --reload
+python -m alembic upgrade head
+python -m uvicorn app.main:app --reload
 ```
 
 | Service | URL locale |
@@ -463,13 +485,18 @@ uvicorn app.main:app --reload
 
 ### Tests
 
-Une fois les tests implémentés, les exécuter avec une base PostgreSQL dédiée aux tests :
+Par défaut, les tests utilisent SQLite en mémoire avec les clés étrangères activées. Ils fonctionnent sans fichier `.env`.
 
 ```bash
-pytest -v
+python -m pytest -q
 ```
 
-La suite de tests doit notamment vérifier les CRUD, contraintes d'unicité, transitions, affectations, preuves de livraison, filtres et rollback des transactions.
+Pour tester sur PostgreSQL, indiquez une base de test existante dans `TEST_DATABASE_URL`. Chaque test crée un schéma isolé dans une transaction annulée à la fin. Le compte doit pouvoir créer un schéma.
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/smartlogi_test"
+python -m pytest -q
+```
 
 ## Gestion du projet
 

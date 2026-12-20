@@ -10,8 +10,8 @@ class ColisRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def find_by_id(self, colis_id: int):
-        return self.db.get(Colis, colis_id)
+    def find_by_id(self, colis_id: int, lock: bool = False):
+        return self.db.get(Colis, colis_id, with_for_update=lock)
 
     def find_by_numero_suivi(self, numero_suivi: str):
         return self.db.query(Colis).filter(
