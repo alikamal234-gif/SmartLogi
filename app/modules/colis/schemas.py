@@ -79,8 +79,16 @@ class ColisResponse(ColisBase):
         return f"{poids:.2f}"
 
 
+class SuiviEtapeResponse(BaseModel):
+
+    statut: Statut
+    date_changement: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class SuiviResponse(BaseModel):
 
     numero_suivi: str
     statut: Statut
-    historique: list[HistoriqueResponse]
+    etapes: list[SuiviEtapeResponse]

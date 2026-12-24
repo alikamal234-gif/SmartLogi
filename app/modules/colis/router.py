@@ -18,10 +18,20 @@ from app.modules.colis.schemas import (
 from app.modules.colis.service import ColisService
 
 
-router = APIRouter(tags=["Colis"])
+gestion_router = APIRouter(tags=["Colis - Gestion"])
+
+client_router = APIRouter(tags=["Colis - Client"])
+
+livreur_router = APIRouter(tags=["Colis - Livreur"])
+
+suivi_router = APIRouter(tags=["Suivi public"])
 
 
-@router.post("/clients/{client_id}/colis", response_model=ColisResponse, status_code=201)
+@client_router.post(
+    "/clients/{client_id}/colis",
+    response_model=ColisResponse,
+    status_code=201
+)
 def create_colis(
     client_id: int,
     schema: ColisCreate,
@@ -31,7 +41,10 @@ def create_colis(
     return service.create(client_id, schema)
 
 
-@router.get("/colis", response_model=Page[ColisResponse])
+@gestion_router.get(
+    "/colis",
+    response_model=Page[ColisResponse]
+)
 def list_colis(
     statut: Statut | None = None,
     priorite: Priorite | None = None,
@@ -60,7 +73,10 @@ def list_colis(
     return paginate(items, total, params.page, params.size)
 
 
-@router.get("/clients/{client_id}/colis", response_model=Page[ColisResponse])
+@client_router.get(
+    "/clients/{client_id}/colis",
+    response_model=Page[ColisResponse]
+)
 def list_client_colis(
     client_id: int,
     statut: Statut | None = None,
@@ -76,7 +92,10 @@ def list_client_colis(
     return paginate(items, total, params.page, params.size)
 
 
-@router.get("/livreurs/{livreur_id}/colis", response_model=Page[ColisResponse])
+@livreur_router.get(
+    "/livreurs/{livreur_id}/colis",
+    response_model=Page[ColisResponse]
+)
 def list_livreur_colis(
     livreur_id: int,
     statut: Statut | None = None,
@@ -92,12 +111,18 @@ def list_livreur_colis(
     return paginate(items, total, params.page, params.size)
 
 
-@router.get("/colis/{colis_id}", response_model=ColisResponse)
+@gestion_router.get(
+    "/colis/{colis_id}",
+    response_model=ColisResponse
+)
 def get_colis(colis_id: int, service: ColisService = Depends(get_colis_service)):
     return service.find_by_id(colis_id)
 
 
-@router.patch("/colis/{colis_id}", response_model=ColisResponse)
+@gestion_router.patch(
+    "/colis/{colis_id}",
+    response_model=ColisResponse
+)
 def update_colis(
     colis_id: int,
     schema: ColisUpdate,
@@ -106,12 +131,18 @@ def update_colis(
     return service.update(colis_id, schema)
 
 
-@router.delete("/colis/{colis_id}", status_code=204)
+@gestion_router.delete(
+    "/colis/{colis_id}",
+    status_code=204
+)
 def delete_colis(colis_id: int, service: ColisService = Depends(get_colis_service)):
     service.delete(colis_id)
 
 
-@router.put("/colis/{colis_id}/affectation", response_model=ColisResponse)
+@gestion_router.put(
+    "/colis/{colis_id}/affectation",
+    response_model=ColisResponse
+)
 def assign_livreur(
     colis_id: int,
     schema: ColisAffectation,
@@ -120,7 +151,10 @@ def assign_livreur(
     return service.assign_livreur(colis_id, schema)
 
 
-@router.patch("/colis/{colis_id}/priorite", response_model=ColisResponse)
+@gestion_router.patch(
+    "/colis/{colis_id}/priorite",
+    response_model=ColisResponse
+)
 def update_priorite(
     colis_id: int,
     schema: ColisPrioriteUpdate,
@@ -129,7 +163,10 @@ def update_priorite(
     return service.update_priorite(colis_id, schema)
 
 
-@router.patch("/livreurs/{livreur_id}/colis/{colis_id}/statut", response_model=ColisResponse)
+@livreur_router.patch(
+    "/livreurs/{livreur_id}/colis/{colis_id}/statut",
+    response_model=ColisResponse
+)
 def update_statut(
     livreur_id: int,
     colis_id: int,
@@ -139,7 +176,10 @@ def update_statut(
     return service.update_statut(livreur_id, colis_id, schema)
 
 
-@router.put("/livreurs/{livreur_id}/colis/{colis_id}/preuve", response_model=ColisResponse)
+@livreur_router.put(
+    "/livreurs/{livreur_id}/colis/{colis_id}/preuve",
+    response_model=ColisResponse
+)
 def upload_proof(
     livreur_id: int,
     colis_id: int,
@@ -154,12 +194,15 @@ def upload_proof(
     )
 
 
-@router.get("/tracking/{numero_suivi}", response_model=SuiviResponse)
+@suivi_router.get(
+    "/suivi/{numero_suivi}",
+    response_model=SuiviResponse
+)
 def track_colis(
     numero_suivi: str,
     service: ColisService = Depends(get_colis_service)
 ):
     colis, events = service.track(numero_suivi)
     return SuiviResponse(
-        numero_suivi=colis.numero_suivi, statut=colis.statut, historique=events
+        numero_suivi=colis.numero_suivi, statut=colis.statut, etapes=events
     )

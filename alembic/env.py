@@ -9,7 +9,7 @@ from app.modules.expediteurs.models import ClientExpediteur
 from app.modules.destinataires.models import Destinataire
 from app.modules.colis.models import Colis
 from app.modules.historique.models import HistoriqueLivraison
-
+from app.modules.utilisateurs.model import Utilisateur
 
 target_metadata = Base.metadata
 
