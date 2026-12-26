@@ -10,6 +10,10 @@ from app.modules.livreurs.schemas import (
 class LivreurService(ABC):
 
     @abstractmethod
+    def a_des_colis_non_livres(self, livreur_id: int) -> bool:
+        pass
+
+    @abstractmethod
     def find_by_id(self, livreur_id: int, lock: bool = False) -> LivreurResponse:
         pass
 

@@ -1,6 +1,7 @@
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import is_unique_violation
+from app.core.exceptions import ConflictException
 from app.modules.colis.service import ColisReferenceService
 from app.modules.expediteurs.exceptions import (
     ClientExpediteurNotFoundException,
@@ -67,6 +68,8 @@ class ClientExpediteurServiceImpl(ClientExpediteurService):
         """Supprime le client seulement si aucun colis ne lui est lié."""
         with self.repository.db.begin():
             client = self._get_client(client_id, lock=True)
+            if client.compte is not None:
+                raise ConflictException("Supprimez d'abord le compte du client")
             if self.colis.exists_by_client(client_id):
                 raise ClientExpediteurInUseException()
             self.repository.delete(client)

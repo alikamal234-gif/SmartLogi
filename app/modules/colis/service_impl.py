@@ -23,7 +23,8 @@ from app.modules.colis.schemas import (
     ColisCreate,
     ColisPrioriteUpdate,
     ColisStatutUpdate,
-    ColisUpdate
+    ColisUpdate,
+    SuiviResponse
 )
 from app.modules.colis.service import ColisService
 from app.modules.destinataires.service import DestinataireService
@@ -129,13 +130,19 @@ class ColisServiceImpl(ColisService):
             id_livreur=livreur_id, ville_destination=ville_destination
         )
 
-    def track(self, numero_suivi: str):
+    def suivre(self, numero_suivi: str) -> SuiviResponse:
         colis = self.repository.find_by_numero_suivi(numero_suivi)
         if colis is None:
             raise ColisNotFoundException()
 
-        events = self.historique.find_by_colis(colis.id)
-        return ColisMapper.to_response(colis), events
+        return SuiviResponse(
+            numero_suivi=colis.numero_suivi,
+            statut=colis.statut,
+            priorite=colis.priorite,
+            ville_destination=colis.ville_destination,
+            date_creation=colis.date_creation,
+            etapes=self.historique.find_by_colis(colis.id)
+        )
 
     def create(self, client_id: int, schema: ColisCreate):
         """Crée le colis et son premier événement dans la même transaction."""

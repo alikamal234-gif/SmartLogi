@@ -8,10 +8,9 @@ from app.modules.colis.schemas import (
     ColisResponse,
     ColisAffectation,
     ColisStatutUpdate,
-    ColisPrioriteUpdate
+    ColisPrioriteUpdate,
+    SuiviResponse
 )
-
-from app.modules.historique.schemas import HistoriqueResponse
 
 
 class ColisService(ABC):
@@ -120,10 +119,7 @@ class ColisService(ABC):
         pass
 
     @abstractmethod
-    def track(
-        self,
-        numero_suivi: str
-    ) -> tuple[ColisResponse, list[HistoriqueResponse]]:
+    def suivre(self, numero_suivi: str) -> SuiviResponse:
         pass
 
 

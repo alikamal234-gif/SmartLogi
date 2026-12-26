@@ -25,6 +25,8 @@ class Livreur(Base):
         back_populates="livreurs"
     )
 
+    compte = relationship("Utilisateur", uselist=False, passive_deletes="all")
+
     colis = relationship(
         "Colis",
         back_populates="livreur",

@@ -202,7 +202,4 @@ def track_colis(
     numero_suivi: str,
     service: ColisService = Depends(get_colis_service)
 ):
-    colis, events = service.track(numero_suivi)
-    return SuiviResponse(
-        numero_suivi=colis.numero_suivi, statut=colis.statut, etapes=events
-    )
+    return service.suivre(numero_suivi)

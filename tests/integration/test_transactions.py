@@ -1,7 +1,7 @@
 from app.modules.historique.repository import HistoriqueRepository
 
 
-def test_rollback_si_historique_echoue(api, references, colis, monkeypatch):
+def test_rollback_si_historique_echoue(api, references, colis, monkeypatch, expediteur):
     """Simule une panne juste après l'écriture de l'événement."""
     save = HistoriqueRepository.save
 
@@ -10,9 +10,9 @@ def test_rollback_si_historique_echoue(api, references, colis, monkeypatch):
         raise RuntimeError("Détail technique à masquer")
 
     monkeypatch.setattr(HistoriqueRepository, "save", fail)
-    error = {"status": 500, "message": "Erreur interne du serveur"}
+    error = {"error": {"code": 500, "message": "Erreur interne du serveur"}}
 
-    response = api.post("/clients/1/colis", json=references)
+    response = api.post("/clients/1/colis", headers=expediteur, json=references)
     assert response.status_code == 500
     assert response.json() == error
     assert api.get("/colis").json()["total"] == 1

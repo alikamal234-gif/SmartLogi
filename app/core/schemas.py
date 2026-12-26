@@ -1,10 +1,13 @@
 from pydantic import BaseModel, model_validator
 
 
-class ErrorResponse(BaseModel):
-
-    status: int
+class ErrorDetail(BaseModel):
+    code: int
     message: str
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorDetail
 
 
 class PartialUpdate(BaseModel, extra="forbid"):

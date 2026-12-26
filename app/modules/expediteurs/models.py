@@ -15,6 +15,8 @@ class ClientExpediteur(Base):
     telephone = Column(String(20), nullable=False)
     adresse = Column(String(255), nullable=False)
 
+    compte = relationship("Utilisateur", uselist=False, passive_deletes="all")
+
     colis = relationship(
         "Colis",
         back_populates="client_expediteur",

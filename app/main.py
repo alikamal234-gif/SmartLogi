@@ -7,6 +7,7 @@ from app.core.config import APP_NAME
 from app.core.database import engine
 from app.core.exceptions import SDMSException
 from app.core.schemas import ErrorResponse
+from app.modules.chatbot.router import router as chatbot_router
 from app.modules.zones.router import router as zone_router
 from app.modules.livreurs.router import router as livreur_router
 from app.modules.expediteurs.router import router as client_router
@@ -19,12 +20,16 @@ from app.modules.colis.router import (
 )
 
 from app.core.dependencies import (
+    get_utilisateur_connecte,
     get_gestionnaire,
     get_client_proprietaire,
     get_livreur_proprietaire
 )
 from app.modules.historique.router import router as historique_router
-from app.modules.utilisateurs.router import router as auth_router
+from app.modules.utilisateurs.router import (
+    router as auth_router,
+    utilisateur_router
+)
 from app.core.exception_handlers import (
     sdms_exception_handler,
     validation_exception_handler,
@@ -36,7 +41,7 @@ setup_logging()
 
 app = FastAPI(
     title=APP_NAME,
-    description="Gestion des livraisons. L'acteur est identifié dans l'URL.",
+    description="Gestion des livraisons. Utilisez Authorize avec votre email et votre mot de passe.",
     responses={
         422: {"model": ErrorResponse, "description": "Données invalides"},
         500: {"model": ErrorResponse, "description": "Erreur interne du serveur"}
@@ -44,7 +49,10 @@ app = FastAPI(
 )
 
 app.include_router(auth_router)
-
+app.include_router(
+    utilisateur_router,
+    dependencies=[Depends(get_gestionnaire)]
+)
 app.include_router(zone_router)
 
 app.include_router(
@@ -75,6 +83,7 @@ app.include_router(
 )
 
 app.include_router(suivi_router)
+app.include_router(chatbot_router)
 
 app.include_router(
     historique_router,
@@ -102,12 +111,12 @@ app.add_exception_handler(
 )
 
 
-@app.get("/")
+@app.get("/", dependencies=[Depends(get_utilisateur_connecte)])
 def home():
     return {"message": "Welcome to SmartLogi API"}
 
 
-@app.get("/health")
+@app.get("/health", dependencies=[Depends(get_gestionnaire)])
 def health():
 
     with engine.connect() as connection:

@@ -27,6 +27,9 @@ def verify_password(
     hashed_password: str
 ) -> bool:
 
+    if len(password.encode("utf-8")) > 72:
+        return False
+
     return bcrypt.checkpw(
         password.encode("utf-8"),
         hashed_password.encode("utf-8")

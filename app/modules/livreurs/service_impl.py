@@ -1,3 +1,4 @@
+from app.core.exceptions import ConflictException
 from app.modules.colis.service import ColisReferenceService
 from app.modules.zones.service import ZoneService
 from app.modules.livreurs.exceptions import (
@@ -33,6 +34,9 @@ class LivreurServiceImpl(LivreurService):
         livreur = self._get_livreur(livreur_id, lock=lock)
         return LivreurMapper.to_response(livreur)
 
+    def a_des_colis_non_livres(self, livreur_id: int) -> bool:
+        return self.colis.exists_non_livre_by_livreur(livreur_id)
+
     def find_all(
         self,
         offset: int = 0,
@@ -60,7 +64,7 @@ class LivreurServiceImpl(LivreurService):
             # Un livreur change de zone uniquement après ses livraisons.
             if schema.id_zone is not None and schema.id_zone != livreur.id_zone:
                 self.zones.find_by_id(schema.id_zone)
-                if self.colis.exists_non_livre_by_livreur(livreur_id):
+                if self.a_des_colis_non_livres(livreur_id):
                     raise LivreurZoneChangeException()
 
             LivreurMapper.update_model(livreur, schema)
@@ -70,6 +74,8 @@ class LivreurServiceImpl(LivreurService):
         """Supprime le livreur seulement si aucun colis ne lui est lié."""
         with self.repository.db.begin():
             livreur = self._get_livreur(livreur_id, lock=True)
+            if livreur.compte is not None:
+                raise ConflictException("Supprimez d'abord le compte du livreur")
             if self.colis.exists_by_livreur(livreur_id):
                 raise LivreurInUseException()
             self.repository.delete(livreur)

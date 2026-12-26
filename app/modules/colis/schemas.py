@@ -5,7 +5,6 @@ from pydantic import BaseModel, Field, ConfigDict, field_serializer
 
 from app.core.schemas import PartialUpdate
 from app.modules.colis.enums import Statut, Priorite
-from app.modules.historique.schemas import HistoriqueResponse
 
 
 class ColisBase(BaseModel, extra="forbid"):
@@ -91,4 +90,7 @@ class SuiviResponse(BaseModel):
 
     numero_suivi: str
     statut: Statut
+    priorite: Priorite
+    ville_destination: str
+    date_creation: datetime
     etapes: list[SuiviEtapeResponse]

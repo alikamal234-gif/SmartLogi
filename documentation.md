@@ -2,7 +2,7 @@
 
 Ce guide explique les ajouts et les modifications apportés à l’API de livraison. Pour retrouver une règle métier, choisissez un module dans le sommaire. Cliquez sur un fichier pour l’ouvrir ou sur une fonction pour accéder à sa définition dans le code.
 
-Le guide couvre **54 fichiers** et **149 fonctions et méthodes**, dont 137 nouvelles et 12 modifiées. Le décompte inclut les fonctions internes et les tests. Il exclut ce guide et les fichiers générés automatiquement par Python, comme les fichiers `.pyc`.
+Les décomptes du sommaire décrivent les ajouts de la première version. Pour la partie 2, consultez les [comptes et le chatbot](#comptes-et-chatbot), le [diagramme de classes](diagrams/classes.md) et les [instructions de démarrage](README.md#installation-et-lancement).
 
 ## Sommaire
 
@@ -28,19 +28,32 @@ Dans les tableaux, la mention **modifiée** distingue les fonctions qui existaie
 
 Dans `ZoneServiceImpl.create()`, `ZoneServiceImpl` est la classe et `create()` est la méthode. Python appelle `__init__()` à la création d’un objet pour initialiser ses données et ses dépendances.
 
+## Comptes et chatbot
+
+| Fichier | Fonction |
+|---|---|
+| [Sécurité](app/core/security.py) | Hachage bcrypt, création et vérification du JWT. |
+| [Droits](app/core/dependencies.py) | Relit le compte en base, vérifie son rôle et compare la fiche au paramètre de l'URL. |
+| [Comptes](app/modules/utilisateurs/service.py) | Gère la connexion, les associations aux fiches, les doublons et les règles de suppression. |
+| [Schémas utilisateurs](app/modules/utilisateurs/shemas.py) | Vérifie la taille du mot de passe et la cohérence entre rôle et fiche. |
+| [Premier gestionnaire](app/scripts/creer_gestionnaire.py) | Demande le mot de passe deux fois au terminal. |
+| [Support](app/modules/chatbot/service.py) | Construit les messages à partir du prompt, du suivi public éventuel et de la question. |
+| [Client Groq](app/modules/chatbot/client_ia.py) | Envoie les messages avec HTTPX et traduit les pannes en erreur `503`. |
+
 ## Comment le système traite une requête
 
 Le livreur `7` vient de collecter le colis `42`. Il envoie la requête suivante.
 
 ```http
 PATCH /livreurs/7/colis/42/statut
+Authorization: Bearer <jeton-du-livreur-7>
 Content-Type: application/json
 
 {"statut": "COLLECTE", "commentaire": "Colis récupéré"}
 ```
 
 1. **Réception de la demande.** La fonction `update_statut()` du routeur récupère `livreur_id` et `colis_id` dans l’URL. Le schéma `ColisStatutUpdate` valide le corps JSON.
-2. **Préparation des dépendances.** FastAPI fournit `ColisServiceImpl` et les services dont il a besoin. Grâce à `Depends()`, ils partagent la même session SQLAlchemy pendant la requête.
+2. **Préparation des dépendances.** FastAPI vérifie que le compte est celui du livreur `7` puis fournit `ColisServiceImpl` et les services dont il a besoin. Grâce à `Depends()`, ils partagent la même session SQLAlchemy pendant la requête.
 3. **Vérification des règles métier.** Le service vérifie que le colis est affecté au livreur `7` et que son statut est `CREE`. Si le livreur ne correspond pas, l’API renvoie `403`. Si la transition est interdite, elle renvoie `409`.
 4. **Enregistrement.** Le dépôt enregistre le nouveau statut avec SQLAlchemy. Dans la même transaction, `HistoriqueServiceImpl.create()` ajoute un événement avec le statut et le commentaire.
 5. **Réponse et validation.** Le convertisseur transforme le colis en `ColisResponse`. Si le bloc `with self.repository.db.begin()` se termine sans erreur, SQLAlchemy valide la transaction avec `commit`. En cas d’erreur, `rollback` annule à la fois le changement de statut et l’ajout dans l’historique.
@@ -53,11 +66,11 @@ Pour comprendre pourquoi un livreur ne peut pas recevoir un colis d’une autre 
 
 ## Configuration
 
-Les fichiers à la racine du projet décrivent la configuration et les dépendances. Le point d’entrée `app/main.py` regroupe les routes des six modules.
+Les fichiers à la racine du projet décrivent la configuration et les dépendances. Le point d’entrée `app/main.py` regroupe les routes des huit modules.
 
 ### [`.env.example`](.env.example) · Complété
 
-Sert de modèle pour le fichier `.env` local. `APP_NAME` donne son nom à l’application, `DATABASE_URL` indique comment se connecter à la base et `UPLOAD_DIR` définit le dossier des preuves. Les identifiants réels restent dans `.env`.
+Sert de modèle pour le fichier `.env` local. `APP_NAME` donne son nom à l’application, `DATABASE_URL` indique comment se connecter à la base et `UPLOAD_DIR` définit le dossier des preuves. `JWT_SECRET_KEY` est obligatoire et `JWT_EXPIRE_MINUTES` vaut 60 par défaut. `GROQ_API_KEY`, `GROQ_MODEL` et `GROQ_TIMEOUT_SECONDS` configurent le chatbot. Les identifiants réels restent dans `.env`.
 
 ### [`.gitignore`](.gitignore) · Modifié
 
@@ -73,7 +86,8 @@ Liste les bibliothèques à installer pour exécuter l’API et ses tests.
 | `SQLAlchemy`, `psycopg`, `alembic` | Lire et écrire les données, se connecter à PostgreSQL et gérer les migrations. |
 | `pydantic[email]`, `python-dotenv` | Valider les données et charger la configuration locale. |
 | `python-multipart`, `pillow`, `pypdf` | Recevoir les fichiers et vérifier le contenu des images et des PDF. |
-| `pytest`, `httpx2` | Exécuter les tests et envoyer des requêtes HTTP à l’API de test. |
+| `bcrypt`, `PyJWT`, `httpx` | Hacher les mots de passe, vérifier les jetons et appeler Groq. |
+| `pytest`, `pytest-cov`, `httpx2` | Exécuter les tests et envoyer des requêtes HTTP à l’API de test. |
 
 ### [`README.md`](README.md) · Modifié
 
@@ -81,7 +95,7 @@ Présente l’installation, le démarrage, l’architecture et les routes. Les a
 
 ### [`app/main.py`](app/main.py) · Modifié
 
-Enregistre les six routeurs avec `app.include_router()` et décrit les réponses d’erreur `422` et `500` dans Swagger. Les fonctions `home()` et `health()` existaient déjà.
+Enregistre les routeurs avec leurs contrôles d’accès avec `app.include_router()` et décrit les réponses d’erreur `422` et `500` dans Swagger. Les fonctions `home()` et `health()` existaient déjà.
 
 [Retour au sommaire](#sommaire)
 
@@ -107,7 +121,7 @@ Ajoute le modèle `Page[T]` pour uniformiser les réponses paginées dans Swagge
 
 ### [`app/core/schemas.py`](app/core/schemas.py) · Nouveau
 
-`ErrorResponse` décrit les erreurs avec les champs `status` et `message`. `PartialUpdate` sert de base aux modifications partielles et refuse les champs inconnus.
+`ErrorResponse` décrit les erreurs avec les champs `error.code` et `error.message`. `PartialUpdate` sert de base aux modifications partielles et refuse les champs inconnus.
 
 | Fonction ou méthode | Rôle |
 |---|---|
@@ -401,11 +415,11 @@ CREE → COLLECTE → EN_STOCK → EN_TRANSIT → LIVRE
 | Déposer ou remplacer une preuve | Uniquement au statut `EN_TRANSIT`, par le livreur affecté. |
 | Confirmer la livraison | Pour passer de `EN_TRANSIT` à `LIVRE`, le chemin de la preuve doit être enregistré et le fichier doit exister. |
 
-Cette version identifie l’acteur par son identifiant dans l’URL, sans authentification. La modification générale du colis interdit de changer le numéro de suivi, le client, la date de création et le statut.
+L’API vérifie l’identité et la fiche de l’acteur connecté avant les opérations de livraison. La modification générale du colis interdit de changer le numéro de suivi, le client, la date de création et le statut.
 
 ### [`app/modules/colis/router.py`](app/modules/colis/router.py) · Complété
 
-Déclare 12 opérations sous `/colis`, `/clients`, `/livreurs` et `/tracking` selon la ressource et l’acteur concernés.
+Déclare 12 opérations sous `/colis`, `/clients`, `/livreurs` et `/suivi` selon la ressource et l’acteur concernés.
 
 | Fonction | Route | Rôle |
 |---|---|---|
@@ -420,7 +434,7 @@ Déclare 12 opérations sous `/colis`, `/clients`, `/livreurs` et `/tracking` se
 | [`update_priorite()`](app/modules/colis/router.py#L124) | `PATCH /colis/{colis_id}/priorite` | Transmet au service la nouvelle valeur du champ `priorite`. |
 | [`update_statut()`](app/modules/colis/router.py#L133) | `PATCH /livreurs/{livreur_id}/colis/{colis_id}/statut` | Lit les identifiants du livreur et du colis dans l’URL, puis le statut demandé et le commentaire facultatif dans le corps de la requête. |
 | [`upload_proof()`](app/modules/colis/router.py#L143) | `PUT /livreurs/{livreur_id}/colis/{colis_id}/preuve` | Lit le champ `file` du formulaire `multipart/form-data` jusqu’à la taille maximale plus un octet pour détecter un dépassement. Transmet le nom, le type et le contenu au service. |
-| [`track_colis()`](app/modules/colis/router.py#L158) | `GET /tracking/{numero_suivi}` | Recherche le numéro de suivi et renvoie `SuiviResponse` avec le numéro, le statut et l’historique. La réponse exclut les coordonnées du client et le chemin de la preuve. |
+| [`track_colis()`](app/modules/colis/router.py#L158) | `GET /suivi/{numero_suivi}` | Recherche le numéro de suivi et renvoie `SuiviResponse` avec les étapes datées sans commentaires. La réponse exclut les coordonnées du client et le chemin de la preuve. |
 
 ### [`app/modules/colis/dependencies.py`](app/modules/colis/dependencies.py) · Complété
 
@@ -443,7 +457,7 @@ Réunit les services du module dans une même session SQLAlchemy pour chaque req
 | [`ColisServiceImpl.find_all()`](app/modules/colis/service_impl.py#L78) | Combine les filtres `statut`, `priorite`, `id_zone`, `id_livreur`, `id_client_expediteur`, `ville_destination` et `en_cours` avec la recherche et le tri. Renvoie la page demandée et le nombre total de résultats après filtrage. |
 | [`ColisServiceImpl.find_by_client()`](app/modules/colis/service_impl.py#L102) | Vérifie que l’expéditeur existe, puis appelle `find_all()` avec son `id_client_expediteur` pour limiter la liste à ses colis. |
 | [`ColisServiceImpl.find_by_livreur()`](app/modules/colis/service_impl.py#L117) | Vérifie que le livreur existe et limite les résultats de `find_all()` aux colis qui lui sont affectés. |
-| [`ColisServiceImpl.track()`](app/modules/colis/service_impl.py#L133) | Recherche le colis par `numero_suivi` et récupère ses événements. Un numéro inconnu entraîne une réponse `404`. |
+| [`ColisServiceImpl.suivre()`](app/modules/colis/service_impl.py#L133) | Recherche le colis par `numero_suivi` et récupère ses événements. Un numéro inconnu entraîne une réponse `404`. |
 | [`ColisServiceImpl.create()`](app/modules/colis/service_impl.py#L141) | Vérifie l’existence de l’expéditeur, du destinataire et de la zone. Utilise un numéro temporaire pour obtenir l’identifiant du colis, puis forme le numéro définitif avec l’année et l’identifiant, par exemple `SL-2026-000123`. Crée le colis sans livreur et enregistre le premier événement `CREE` dans la même transaction. |
 | [`ColisServiceImpl.update()`](app/modules/colis/service_impl.py#L156) | Autorise les corrections au statut `CREE` uniquement. Vérifie le destinataire et la zone fournis. Si la zone change, annule l’affectation éventuelle et inscrit l’identifiant de l’ancien livreur dans l’historique. |
 | [`ColisServiceImpl.delete()`](app/modules/colis/service_impl.py#L177) | Refuse la suppression après la collecte avec `409`. Au statut `CREE`, supprime le colis. La base efface les événements associés grâce à `ON DELETE CASCADE`. |
@@ -464,7 +478,7 @@ Définit les données acceptées et les réponses de l’API. `ColisBase` refuse
 | `ColisStatutUpdate` | Exige un `statut` et accepte un `commentaire` facultatif de 500 caractères au maximum. |
 | `ColisPrioriteUpdate` | Accepte uniquement `priorite` sur la route dédiée. |
 | `ColisResponse` | Décrit la réponse détaillée avec les identifiants, la date de création et le chemin de la preuve. |
-| `SuiviResponse` | Limite la réponse de suivi à `numero_suivi`, `statut` et `historique`. |
+| `SuiviResponse` | Limite la réponse de suivi à `numero_suivi`, `statut`, `priorite`, `ville_destination`, `date_creation` et `etapes`. |
 
 | Fonction ou méthode | Rôle |
 |---|---|
@@ -557,21 +571,22 @@ Définit l’erreur de consultation de l’historique d’un colis inexistant.
 
 ## Tests
 
-Les tests utilisent SQLite en mémoire par défaut. Pour les exécuter sur PostgreSQL, définissez `TEST_DATABASE_URL`. Les preuves sont stockées dans un dossier temporaire. Les 15 fonctions dont le nom commence par `test_` sont les tests. Les autres préparent les données ou simulent une panne.
+Les tests unitaires fonctionnent sans base. Les tests d'intégration utilisent exclusivement PostgreSQL sur `smartlogi_test`. Voir la [configuration des tests](README.md#tests).
 
-### [`tests/conftest.py`](tests/conftest.py) · Complété
+### [`tests/conftest.py`](tests/conftest.py)
 
-Définit les fonctions de préparation partagées, appelées *fixtures* dans Pytest. Elles fournissent à chaque test les ressources nécessaires, comme une connexion isolée ou un colis prêt à livrer.
-
-| Fonction ou méthode | Rôle |
+| Fonction ou classe | Rôle |
 |---|---|
-| [`connection()`](tests/conftest.py#L18) | Ouvre une connexion de test. Active les clés étrangères sur SQLite ou crée un schéma au nom aléatoire sur PostgreSQL. Prépare les tables et annule la transaction à la fin du test. |
-| [`api()`](tests/conftest.py#L41) | Prépare `TestClient`, dirige les preuves vers un dossier temporaire et remplace `get_db` pendant le test. Rétablit les dépendances à la fin. |
-| [`test_db()`](tests/conftest.py#L42) | Fonction interne de `api()`. Fournit à chaque requête une session liée à la connexion de test. Un point de sauvegarde SQL permet d’annuler ensuite toutes les modifications. |
-| [`references()`](tests/conftest.py#L56) | Crée deux zones, Tanger et Rabat, un expéditeur, un destinataire et trois livreurs. Renvoie un jeu de données valide pour créer un colis. |
-| [`create()`](tests/conftest.py#L58) | Fonction interne de `references()`. Envoie une requête `POST` à la route indiquée et vérifie que l’API répond `201` avant de poursuivre. |
-| [`colis()`](tests/conftest.py#L85) | Crée un colis avec les données préparées et renvoie le contenu JSON de la réponse pour les tests. |
-| [`en_transit()`](tests/conftest.py#L92) | Affecte le premier livreur, puis fait passer le colis par `COLLECTE`, `EN_STOCK` et `EN_TRANSIT` pour tester la preuve de livraison. |
+| `base_test()` | Vérifie le nom de la base avant de lancer les migrations Alembic. |
+| `connection()` | Vide les tables de test et réinitialise les identifiants. |
+| `FauxClientIA` | Mémorise les messages et renvoie un texte fixe ou simule une panne. |
+| `client()` | Crée le client HTTP sans jeton, remplace le modèle et isole les preuves. |
+| `creer_compte()` et `connecter()` | Créent les utilisateurs de test et récupèrent les en-têtes d'authentification. |
+| `api()` | Fournit un client HTTP authentifié comme gestionnaire. |
+| `references()` | Crée deux zones, un expéditeur, un destinataire et trois livreurs. |
+| `colis()` et `en_transit()` | Créent un colis et préparent une livraison en transit. |
+
+Les [tests d'accès](tests/integration/test_auth.py) et de [gestion des comptes](tests/integration/test_utilisateurs.py) vérifient les rôles et les protections. Le [test du chatbot](tests/integration/test_chatbot_api.py) vérifie les messages transmis au faux modèle. Les [tests de l'adaptateur Groq](tests/unit/test_chatbot.py) simulent les réponses HTTP.
 
 ### [`tests/integration/test_references.py`](tests/integration/test_references.py) · Nouveau
 
